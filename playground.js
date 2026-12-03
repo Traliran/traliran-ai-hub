@@ -351,66 +351,269 @@ function renderMessage(role, content) {
     chatWindow.scrollTop = chatWindow.scrollHeight;
 }
 
-// ---------- RAG knowledge base tools (grep-style retrieval) ----------
+// ---------- RAG knowledge base tools (hybrid retrieval) ----------
 const RAG_SEARCH_ROUNDS = 5;
 const RAG_EXTRA_SEARCH_ROUNDS = 2;
-const RAG_MAX_MATCHES = 30;
-const RAG_MAX_LINE_LENGTH = 240;
-const RAG_MAX_PATTERN_LENGTH = 500;
+const RAG_MAX_RESULTS = 8;
+const RAG_MAX_QUERIES = 5;
+const RAG_MAX_QUERY_LENGTH = 500;
+const RAG_MAX_PARAGRAPH_LENGTH = 1600;
+const RAG_BM25_K1 = 1.5;
+const RAG_BM25_B = 0.75;
+const RAG_FUZZY_MAX_EXPANSIONS = 5;
 
 const RAG_TOOLS = [
     {
         name: 'grep',
-        description: 'Searches all uploaded knowledge base files for a case-insensitive literal phrase and returns matching file names, line numbers, and lines.',
+        description: 'Hybrid search over the whole knowledge base. Combines literal phrase matching, BM25 keyword ranking, and fuzzy matching for typos. Returns the full paragraph for every hit. Always pass 2-3 synonymous queries in a single call.',
         parameters: {
             type: 'object',
             properties: {
-                pattern: { type: 'string', description: 'Literal text to search for' },
+                queries: {
+                    type: 'array',
+                    items: { type: 'string' },
+                    description: '2-3 synonymous queries: synonyms, abbreviations, translations, or likely typos'
+                },
                 file: { type: 'string', description: 'Optional file name filter' }
             },
-            required: ['pattern'],
+            required: ['queries'],
             additionalProperties: false
         },
         execute: async (args) => grepKnowledgeBase(args)
     }
 ];
 
-function grepKnowledgeBase(args) {
-    const pattern = String(args?.pattern || '');
-    if (!pattern.trim()) {
-        return JSON.stringify({ success: false, error: 'Search pattern is required.' }, null, 2);
-    }
-    if (pattern.length > RAG_MAX_PATTERN_LENGTH) {
-        return JSON.stringify({ success: false, error: 'Search pattern is too long.' }, null, 2);
+function tokenizeRagText(text) {
+    const normalized = String(text || '').normalize('NFKC').toLowerCase();
+    return normalized.match(/[\p{L}\p{N}]+/gu) || [];
+}
+
+function editDistanceAtMost(a, b, maxDistance) {
+    if (a === b) return 0;
+    if (Math.abs(a.length - b.length) > maxDistance) return maxDistance + 1;
+
+    let previous = new Array(b.length + 1);
+    for (let j = 0; j <= b.length; j++) previous[j] = j;
+
+    for (let i = 1; i <= a.length; i++) {
+        const current = new Array(b.length + 1);
+        current[0] = i;
+        let rowMin = i;
+        for (let j = 1; j <= b.length; j++) {
+            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+            current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost);
+            if (current[j] < rowMin) rowMin = current[j];
+        }
+        if (rowMin > maxDistance) return maxDistance + 1;
+        previous = current;
     }
 
-    const needle = pattern.toLowerCase();
+    return previous[b.length];
+}
+
+function splitRagParagraphs(file) {
+    const lines = String(file.content || '').split(/\r?\n/);
+    const paragraphs = [];
+    let current = null;
+
+    const flush = () => {
+        if (!current || !current.lines.length) {
+            current = null;
+            return;
+        }
+
+        let text = current.lines.join('\n');
+        let startLine = current.startLine;
+        while (text.length > RAG_MAX_PARAGRAPH_LENGTH) {
+            paragraphs.push({
+                file: file.name,
+                startLine,
+                endLine: current.endLine,
+                text: text.slice(0, RAG_MAX_PARAGRAPH_LENGTH)
+            });
+            text = text.slice(RAG_MAX_PARAGRAPH_LENGTH);
+            startLine = current.endLine;
+        }
+        if (text.trim()) {
+            paragraphs.push({
+                file: file.name,
+                startLine,
+                endLine: current.endLine,
+                text
+            });
+        }
+        current = null;
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (!line.trim()) {
+            flush();
+            continue;
+        }
+        if (!current) {
+            current = { startLine: i + 1, endLine: i + 1, lines: [], length: 0 };
+        }
+        if (current.length && current.length + line.length + 1 > RAG_MAX_PARAGRAPH_LENGTH) {
+            flush();
+            current = { startLine: i + 1, endLine: i + 1, lines: [], length: 0 };
+        }
+        current.lines.push(line);
+        current.length += line.length + 1;
+        current.endLine = i + 1;
+    }
+    flush();
+
+    return paragraphs;
+}
+
+function buildRagSearchIndex(paragraphs) {
+    const documents = paragraphs.map((paragraph) => {
+        const tokens = tokenizeRagText(paragraph.text);
+        const termFrequency = new Map();
+        for (const token of tokens) {
+            termFrequency.set(token, (termFrequency.get(token) || 0) + 1);
+        }
+        return {
+            paragraph,
+            termFrequency,
+            length: tokens.length,
+            normalizedText: paragraph.text.toLowerCase().replace(/\s+/g, ' ')
+        };
+    });
+
+    const documentFrequency = new Map();
+    let totalLength = 0;
+    for (const document of documents) {
+        totalLength += document.length;
+        for (const term of document.termFrequency.keys()) {
+            documentFrequency.set(term, (documentFrequency.get(term) || 0) + 1);
+        }
+    }
+
+    return {
+        documents,
+        documentFrequency,
+        averageLength: documents.length ? totalLength / documents.length : 0
+    };
+}
+
+function expandFuzzyRagTerms(queryTokens, vocabulary) {
+    const expansions = new Map();
+    const termsByLength = new Map();
+    for (const term of vocabulary) {
+        if (!termsByLength.has(term.length)) termsByLength.set(term.length, []);
+        termsByLength.get(term.length).push(term);
+    }
+
+    for (const token of queryTokens) {
+        if (vocabulary.has(token)) continue;
+        const maxDistance = token.length >= 6 ? 2 : 1;
+        const candidates = [];
+
+        for (let length = token.length - maxDistance; length <= token.length + maxDistance; length++) {
+            for (const term of termsByLength.get(length) || []) {
+                const distance = editDistanceAtMost(token, term, maxDistance);
+                if (distance <= maxDistance) candidates.push({ term, distance });
+            }
+        }
+
+        if (candidates.length) {
+            candidates.sort((a, b) => a.distance - b.distance || a.term.localeCompare(b.term));
+            expansions.set(token, candidates.slice(0, RAG_FUZZY_MAX_EXPANSIONS).map((candidate) => candidate.term));
+        }
+    }
+
+    return expansions;
+}
+
+function scoreRagDocuments(index, queries) {
+    const { documents, documentFrequency, averageLength } = index;
+    const documentCount = documents.length;
+    if (!documentCount || !averageLength) return [];
+
+    const queryTokens = [...new Set(queries.flatMap((query) => tokenizeRagText(query)))];
+    const fuzzyExpansions = expandFuzzyRagTerms(queryTokens, new Set(documentFrequency.keys()));
+    const termWeights = new Map();
+
+    const addTermWeight = (term, weight) => {
+        termWeights.set(term, (termWeights.get(term) || 0) + weight);
+    };
+    for (const token of queryTokens) {
+        addTermWeight(token, 1);
+        for (const expanded of fuzzyExpansions.get(token) || []) {
+            addTermWeight(expanded, 0.65);
+        }
+    }
+
+    const normalizedQueries = queries.map((query) => query.toLowerCase().replace(/\s+/g, ' '));
+    const scored = [];
+
+    for (const document of documents) {
+        let score = 0;
+        for (const [term, weight] of termWeights) {
+            const frequency = document.termFrequency.get(term) || 0;
+            if (!frequency) continue;
+
+            const df = documentFrequency.get(term) || 0;
+            const idf = Math.log(1 + (documentCount - df + 0.5) / (df + 0.5));
+            const denominator = frequency + RAG_BM25_K1 * (1 - RAG_BM25_B + RAG_BM25_B * (document.length / averageLength));
+            score += weight * idf * (frequency * (RAG_BM25_K1 + 1)) / denominator;
+        }
+
+        for (const query of normalizedQueries) {
+            if (query.length > 1 && document.normalizedText.includes(query)) {
+                score += 3 + Math.min(3, query.length / 10);
+            }
+        }
+
+        if (score > 0) scored.push({ document, score });
+    }
+
+    scored.sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        const fileOrder = a.document.paragraph.file.localeCompare(b.document.paragraph.file);
+        return fileOrder || a.document.paragraph.startLine - b.document.paragraph.startLine;
+    });
+    return scored;
+}
+
+function grepKnowledgeBase(args) {
+    const rawQueries = Array.isArray(args?.queries)
+        ? args.queries
+        : typeof args?.queries === 'string'
+            ? [args.queries]
+            : [args?.pattern];
+    const queries = [...new Set(rawQueries.map((value) => String(value || '').trim()).filter(Boolean))]
+        .slice(0, RAG_MAX_QUERIES);
+
+    if (!queries.length) {
+        return JSON.stringify({ success: false, error: 'At least one search query is required.' }, null, 2);
+    }
+    if (queries.some((query) => query.length > RAG_MAX_QUERY_LENGTH)) {
+        return JSON.stringify({ success: false, error: 'Search query is too long.' }, null, 2);
+    }
+
     const fileFilter = String(args?.file || '').trim().toLowerCase();
     const files = fileFilter
         ? knowledgeBase.filter((file) => String(file.name || '').toLowerCase().includes(fileFilter))
         : knowledgeBase;
-    const matches = [];
-    let totalMatches = 0;
-
-    for (const file of files) {
-        const lines = String(file.content || '').split(/\r?\n/);
-        for (let i = 0; i < lines.length; i++) {
-            if (!lines[i].toLowerCase().includes(needle)) continue;
-            totalMatches++;
-            if (matches.length >= RAG_MAX_MATCHES) continue;
-            matches.push({
-                file: file.name,
-                line: i + 1,
-                text: lines[i].slice(0, RAG_MAX_LINE_LENGTH)
-            });
-        }
-    }
+    const paragraphs = files.flatMap((file) => splitRagParagraphs(file));
+    const scored = scoreRagDocuments(buildRagSearchIndex(paragraphs), queries);
+    const results = scored.slice(0, RAG_MAX_RESULTS).map(({ document, score }) => ({
+        file: document.paragraph.file,
+        lines: `${document.paragraph.startLine}-${document.paragraph.endLine}`,
+        score: Number(score.toFixed(2)),
+        paragraph: document.paragraph.text
+    }));
 
     return JSON.stringify({
         success: true,
-        matches,
-        total_matches: totalMatches,
-        truncated: totalMatches > matches.length
+        queries,
+        results,
+        total_results: scored.length,
+        truncated: scored.length > results.length,
+        note: results.length ? undefined : 'No matching paragraphs. Try different synonyms or remove the file filter.'
     }, null, 2);
 }
 
@@ -440,7 +643,8 @@ You are operating in RAG (Retrieval Augmented Generation) mode, but no knowledge
 
 You are operating in RAG (Retrieval Augmented Generation) mode.
 The knowledge base is NOT preloaded into this context. You must search it with the grep tool below.
-Use short, distinctive literal phrases; the pattern is matched as a literal substring, not a regular expression. Search results include file names, line numbers, and matching lines.
+The grep tool is a hybrid search: it combines literal phrase matching, BM25 keyword ranking, and fuzzy matching for typos. It returns whole paragraphs with file names and line ranges.
+In every search round, make 2-3 synonymous queries in one grep call using the "queries" array. Cover synonyms, abbreviations, Russian/English equivalents, and likely misspellings, so a query like "how to set up authorization" also finds "OAuth2". Never repeat the same wording.
 You have up to ${RAG_SEARCH_ROUNDS} search rounds. If those are not enough, you may make up to ${RAG_EXTRA_SEARCH_ROUNDS} extra rounds, but you will be warned to answer with the information you already have.
 Base your answer on the search results. If the answer is not in the knowledge base, say that you don't know based on the provided files, but you may provide general knowledge if helpful.
 
@@ -448,10 +652,10 @@ Base your answer on the search results. If the answer is not in the knowledge ba
 ${buildRagToolDescriptions()}
 
 To call a tool, respond with a JSON object in this exact format:
-{"tool": "grep", "arguments": {"pattern": "text to find"}}
+{"tool": "grep", "arguments": {"queries": ["synonym one", "synonym two", "possible typo"]}}
 
 Only output the JSON object when you want to call a tool. Do not include any other text.
-If you need multiple searches, wait for the result before making the next call.
+If you need more evidence, wait for the result before the next search round.
 When you have enough information, answer normally without a tool call.`;
 }
 
@@ -459,23 +663,27 @@ function parseRagToolCalls(content) {
     if (!content) return [];
 
     try {
-        // Extract the outermost JSON object without regex backtracking.
-        const start = content.indexOf('{');
-        const end = content.lastIndexOf('}');
+        // Extract the outermost JSON value without regex backtracking.
+        const trimmed = content.trimStart();
+        const startChar = trimmed.startsWith('[') ? '[' : '{';
+        const endChar = startChar === '[' ? ']' : '}';
+        const start = content.indexOf(startChar);
+        const end = content.lastIndexOf(endChar);
         const candidate = start !== -1 && end > start ? content.slice(start, end + 1) : '';
-        if (candidate.includes('"tool"')) {
-            const parsed = JSON.parse(candidate);
-            if (parsed.tool && parsed.arguments) {
-                return [{
-                    id: 'tool_' + Date.now(),
-                    type: 'function',
-                    function: {
-                        name: parsed.tool,
-                        arguments: JSON.stringify(parsed.arguments)
-                    }
-                }];
-            }
-        }
+        if (!candidate.includes('"tool"')) return [];
+
+        const parsed = JSON.parse(candidate);
+        const entries = Array.isArray(parsed) ? parsed : [parsed];
+        return entries
+            .filter((entry) => entry && entry.tool && entry.arguments)
+            .map((entry) => ({
+                id: 'tool_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+                type: 'function',
+                function: {
+                    name: entry.tool,
+                    arguments: JSON.stringify(entry.arguments)
+                }
+            }));
     } catch (e) {
         // Not a valid JSON tool call.
     }
@@ -486,7 +694,9 @@ function parseRagToolCalls(content) {
 function renderRagToolNotification(toolName, args) {
     const div = document.createElement('div');
     div.className = 'bg-gray-900/60 border border-gray-800 rounded-lg p-2 text-[10px] text-gray-500';
-    let argStr = Object.entries(args || {}).map(([key, value]) => `${key}: ${value}`).join(', ');
+    let argStr = Object.entries(args || {})
+        .map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join(', ') : value}`)
+        .join(', ');
     if (argStr.length > 80) argStr = argStr.substring(0, 77) + '...';
     div.innerHTML = `🔧 <span class="text-emerald-400">${escapeHtml(toolName)}</span>(${escapeHtml(argStr)})`;
     chatWindow.appendChild(div);
