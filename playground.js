@@ -478,7 +478,7 @@ function buildRagSearchIndex(paragraphs) {
             paragraph,
             termFrequency,
             length: tokens.length,
-            normalizedText: paragraph.text.toLowerCase().replace(/\s+/g, ' ')
+            normalizedText: String(paragraph.text || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ')
         };
     });
 
@@ -508,6 +508,8 @@ function expandFuzzyRagTerms(queryTokens, vocabulary) {
 
     for (const token of queryTokens) {
         if (vocabulary.has(token)) continue;
+        // Very short tokens expand into unrelated words and add noise.
+        if (token.length < 3) continue;
         const maxDistance = token.length >= 6 ? 2 : 1;
         const candidates = [];
 
@@ -546,7 +548,7 @@ function scoreRagDocuments(index, queries) {
         }
     }
 
-    const normalizedQueries = queries.map((query) => query.toLowerCase().replace(/\s+/g, ' '));
+    const normalizedQueries = queries.map((query) => String(query).normalize('NFKC').toLowerCase().replace(/\s+/g, ' '));
     const scored = [];
 
     for (const document of documents) {
@@ -562,7 +564,7 @@ function scoreRagDocuments(index, queries) {
         }
 
         for (const query of normalizedQueries) {
-            if (query.length > 1 && document.normalizedText.includes(query)) {
+            if (query.length > 2 && document.normalizedText.includes(query)) {
                 score += 3 + Math.min(3, query.length / 10);
             }
         }
@@ -584,8 +586,16 @@ function grepKnowledgeBase(args) {
         : typeof args?.queries === 'string'
             ? [args.queries]
             : [args?.pattern];
-    const queries = [...new Set(rawQueries.map((value) => String(value || '').trim()).filter(Boolean))]
-        .slice(0, RAG_MAX_QUERIES);
+    const queries = [];
+    const seenQueries = new Set();
+    for (const value of rawQueries) {
+        const query = String(value || '').trim();
+        const key = query.toLowerCase();
+        if (!query || seenQueries.has(key)) continue;
+        seenQueries.add(key);
+        queries.push(query);
+        if (queries.length >= RAG_MAX_QUERIES) break;
+    }
 
     if (!queries.length) {
         return JSON.stringify({ success: false, error: 'At least one search query is required.' }, null, 2);
@@ -664,15 +674,26 @@ function parseRagToolCalls(content) {
 
     try {
         // Extract the outermost JSON value without regex backtracking.
-        const trimmed = content.trimStart();
-        const startChar = trimmed.startsWith('[') ? '[' : '{';
-        const endChar = startChar === '[' ? ']' : '}';
-        const start = content.indexOf(startChar);
-        const end = content.lastIndexOf(endChar);
-        const candidate = start !== -1 && end > start ? content.slice(start, end + 1) : '';
-        if (!candidate.includes('"tool"')) return [];
+        // Prefer whichever bracket appears first, but fall back to the other
+        // so a JSON array preceded by prose still parses completely.
+        const attempts = content.indexOf('[') !== -1 && (content.indexOf('{') === -1 || content.indexOf('[') < content.indexOf('{'))
+            ? [['[', ']'], ['{', '}']]
+            : [['{', '}'], ['[', ']']];
+        let parsed = null;
+        for (const [startChar, endChar] of attempts) {
+            const start = content.indexOf(startChar);
+            const end = content.lastIndexOf(endChar);
+            const candidate = start !== -1 && end > start ? content.slice(start, end + 1) : '';
+            if (!candidate.includes('"tool"')) continue;
+            try {
+                parsed = JSON.parse(candidate);
+                break;
+            } catch (e) {
+                // Try the other bracket shape.
+            }
+        }
+        if (parsed === null) return [];
 
-        const parsed = JSON.parse(candidate);
         const entries = Array.isArray(parsed) ? parsed : [parsed];
         return entries
             .filter((entry) => entry && entry.tool && entry.arguments)
@@ -765,7 +786,8 @@ async function runRagToolLoop(config, messages, placeholderDiv, contentDiv) {
             (delta, accumulated) => {
                 // Hide a streamed tool call so only the final answer is visible.
                 const looksLikeToolCall = accumulated.includes('"tool"') && accumulated.includes('"arguments"');
-                if (!holdingToolJson && (accumulated.trimStart().startsWith('{') || looksLikeToolCall)) {
+                const head = accumulated.trimStart();
+                if (!holdingToolJson && (head.startsWith('{') || head.startsWith('[') || looksLikeToolCall)) {
                     holdingToolJson = true;
                     placeholderDiv.classList.add('hidden');
                 }
