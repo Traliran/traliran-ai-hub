@@ -159,6 +159,7 @@ const mcpAddBtn = document.getElementById('mcpAddBtn');
 const mcpList = document.getElementById('mcpList');
 const mcpBadge = document.getElementById('mcpBadge');
 const mcpBadgeText = document.getElementById('mcpBadgeText');
+const mcpScriptMode = document.getElementById('mcpScriptMode');
 
 function countAssistantMessages() {
     const session = sessions.find(s => s.id === currentSessionId);
@@ -319,8 +320,16 @@ openStoreBtn.addEventListener('click', () => {
 });
 closeStoreModal.addEventListener('click', () => { storeModal.classList.add('hidden'); });
 
-if (openMcpBtn) openMcpBtn.addEventListener('click', () => { MCP_MANAGER.load(); renderMcpList(); mcpModal.classList.remove('hidden'); });
+if (openMcpBtn) openMcpBtn.addEventListener('click', () => {
+    MCP_MANAGER.load();
+    if (mcpScriptMode) mcpScriptMode.checked = MCP_MANAGER.scriptModeEnabled();
+    renderMcpList();
+    mcpModal.classList.remove('hidden');
+});
 if (closeMcpModal) closeMcpModal.addEventListener('click', () => mcpModal.classList.add('hidden'));
+if (mcpScriptMode) mcpScriptMode.addEventListener('change', () => {
+    MCP_MANAGER.setScriptMode(mcpScriptMode.checked);
+});
 
 function renderMcpList() {
     mcpList.innerHTML = '';
@@ -1122,6 +1131,14 @@ function buildMcpSystemNote() {
         }
     }
     note += '\nWhen you need data or an action from a tool, call the matching function. After the tool returns a result, continue reasoning and answer the user. Never fabricate tool results.';
+    if (MCP_MANAGER.scriptModeEnabled()) {
+        const names = MCP_MANAGER.toolFunctionNames();
+        if (names.length) {
+            note += '\n\n[Programmatic multi-call mode]\nIf you need several MCP calls, a loop, parallel requests, or code-side processing of results, use the run_mcp_script tool instead of individual tool calls. Inside the script, call await mcp.call("<toolName>", { ... }) with one of these exact tool names:\n';
+            note += names.map(n => `- ${n}`).join('\n');
+            note += '\nReturn only the aggregated result. console.log(...) output is captured and returned with the result.';
+        }
+    }
     return note;
 }
 
@@ -1142,6 +1159,55 @@ function updateMcpToolActivity(div, resultText) {
     details.className = 'mt-1 text-[10px] text-fuchsia-300/80';
     details.innerHTML = `<summary class="cursor-pointer select-none">View result</summary><pre class="whitespace-pre-wrap break-words mt-1 bg-fuchsia-950/30 rounded-2xl p-2">${escapeHtml(preview)}</pre>`;
     div.querySelector('div').appendChild(details);
+    chatWindow.scrollTop = chatWindow.scrollHeight;
+}
+
+function renderMcpScriptActivity(code) {
+    const div = document.createElement('div');
+    div.className = 'flex flex-col items-start w-full';
+    div.innerHTML = `
+        <details class="max-w-[95%] w-full rounded-3xl px-4 py-2 text-xs shadow-md bg-fuchsia-950/40 border border-fuchsia-800 text-fuchsia-200">
+            <summary class="cursor-pointer select-none flex items-center gap-2 flex-wrap">
+                <span class="font-semibold">⚡ MCP script</span>
+                <span class="mcp-script-status text-[10px] px-2 py-0.5 rounded-full bg-fuchsia-900/60 text-fuchsia-200">running…</span>
+            </summary>
+            <div class="mt-2 space-y-2">
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-fuchsia-300/70 mb-1">Script</div>
+                    <pre class="whitespace-pre-wrap break-words bg-black/40 rounded-xl p-2 text-[11px] font-mono max-h-64 overflow-auto"><code>${escapeHtml(code || '')}</code></pre>
+                </div>
+                <div class="mcp-script-output"></div>
+            </div>
+        </details>`;
+    chatWindow.appendChild(div);
+    chatWindow.scrollTop = chatWindow.scrollHeight;
+    return div;
+}
+
+function updateMcpScriptActivity(div, outcome) {
+    const details = div.querySelector('details');
+    const statusEl = div.querySelector('.mcp-script-status');
+    const output = div.querySelector('.mcp-script-output');
+    if (!details || !statusEl || !output) return;
+
+    const calls = Number(outcome?.callsCount) || 0;
+    const failed = !!outcome?.error;
+    statusEl.textContent = `${failed ? 'error' : 'done'} · ${calls} call${calls === 1 ? '' : 's'}`;
+    statusEl.className = `mcp-script-status text-[10px] px-2 py-0.5 rounded-full ${failed ? 'bg-rose-900/60 text-rose-200' : 'bg-emerald-900/60 text-emerald-200'}`;
+
+    let html = '';
+    if (outcome?.error) {
+        html += `<div class="text-rose-300 bg-rose-950/40 border border-rose-900 rounded-xl p-2 whitespace-pre-wrap break-words">${escapeHtml(outcome.error)}</div>`;
+    }
+    if (outcome && outcome.result !== null && outcome.result !== undefined) {
+        const resultText = typeof outcome.result === 'string' ? outcome.result : JSON.stringify(outcome.result, null, 2);
+        html += `<div><div class="text-[10px] uppercase tracking-wider text-fuchsia-300/70 mb-1">Result</div><pre class="whitespace-pre-wrap break-words bg-black/40 rounded-xl p-2 text-[11px] font-mono max-h-64 overflow-auto">${escapeHtml(resultText)}</pre></div>`;
+    }
+    if (Array.isArray(outcome?.logs) && outcome.logs.length) {
+        html += `<div><div class="text-[10px] uppercase tracking-wider text-fuchsia-300/70 mb-1">Logs</div><pre class="whitespace-pre-wrap break-words bg-black/40 rounded-xl p-2 text-[11px] font-mono max-h-48 overflow-auto">${escapeHtml(outcome.logs.join('\n'))}</pre></div>`;
+    }
+    output.innerHTML = html || '<div class="text-fuchsia-300/60 italic">No output.</div>';
+    if (failed) details.open = true;
     chatWindow.scrollTop = chatWindow.scrollHeight;
 }
 
@@ -1251,14 +1317,21 @@ async function runAgenticSingleModel(session, modelId, providerName, endpoint, a
             const fnName = tc.function.name;
             let args = {};
             try { args = tc.function.arguments ? JSON.parse(tc.function.arguments) : {}; } catch (_) { args = {}; }
-            const activityDiv = renderMcpToolActivity(fnName, 'calling…');
             let toolResult;
-            try {
-                toolResult = await MCP_MANAGER.callTool(fnName, args);
-            } catch (e) {
-                toolResult = 'MCP tool error: ' + e.message;
+            if (fnName === 'run_mcp_script') {
+                const scriptActivity = renderMcpScriptActivity(args.code || '');
+                const scriptOutcome = await executeMcpScript(args.code || '');
+                updateMcpScriptActivity(scriptActivity, scriptOutcome);
+                toolResult = JSON.stringify(scriptOutcome);
+            } else {
+                const activityDiv = renderMcpToolActivity(fnName, 'calling…');
+                try {
+                    toolResult = await MCP_MANAGER.callTool(fnName, args);
+                } catch (e) {
+                    toolResult = 'MCP tool error: ' + e.message;
+                }
+                updateMcpToolActivity(activityDiv, toolResult);
             }
-            updateMcpToolActivity(activityDiv, toolResult);
             conv.push({ role: 'tool', tool_call_id: tc.id, content: toolResult });
         }
     }

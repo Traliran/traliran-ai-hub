@@ -596,6 +596,11 @@
                 <button id="mcpAddBtn" class="bg-fuchsia-600 hover:bg-fuchsia-500 text-white text-xs font-semibold py-2 px-4 rounded-lg transition cursor-pointer">Add & Connect</button>
             </div>
 
+            <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer select-none">
+                <input type="checkbox" id="mcpScriptMode" class="h-4 w-4 accent-fuchsia-600 cursor-pointer">
+                <span>Allow multi-call scripts (<span class="font-mono text-fuchsia-300">run_mcp_script</span>)</span>
+            </label>
+
             <div id="mcpList" class="flex-1 overflow-y-auto chat-scroll space-y-2 border border-gray-800 p-3 rounded-xl bg-gray-950 min-h-[120px]"></div>
 
             <div class="text-[11px] text-gray-500 border-t border-gray-800 pt-2">
