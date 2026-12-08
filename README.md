@@ -6,7 +6,7 @@
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-black.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
-A lightweight, serverless, and privacy-first AI web client and sandbox running directly in your browser. Features a built-in code execution environment, a full-fledged AI IDE, and a parallel model benchmarking tool. Connect directly to Groq, Gemini, OpenAI, OpenRouter, DeepSeek, Qwen, GLM, Claude, and local backends (Ollama / Llama.cpp) without middlemen.
+Most AI chat tools make you run a Docker/Python backend or install an Electron shell before you can talk to your own API keys. Traliran AI Hub is a serverless AI web client — a zero-backend Ollama / OpenRouter client with BYOK LLM chat, a browser-based AI IDE, and a multi-model LLM benchmark that runs entirely in your browser. No server, no install: keys stay in your browser's IndexedDB and requests go straight to the provider.
 
 > **Current version:** `4.1.0`
 
@@ -19,6 +19,52 @@ A lightweight, serverless, and privacy-first AI web client and sandbox running d
 <img width="1876" height="1030" alt="ide" src="https://github.com/user-attachments/assets/26a26954-dbe2-448a-84a9-279bc44f8495" />
 
 <img width="1878" height="1036" alt="mcp panel" src="https://github.com/user-attachments/assets/513f0060-f5e7-414b-883a-5e651124a529" />
+
+---
+
+## Why not Open WebUI / LibreChat / Electron?
+
+Open WebUI and LibreChat mean a Docker/Python/Node stack running around the
+clock, and Electron wrappers ship a whole browser just to draw a chat window.
+This app is plain static files with zero backend: nothing to build, deploy, or
+keep running, and BYOK keys stay only in your browser's IndexedDB, sent
+straight to provider endpoints. Open the page and chat — that's the whole
+deploy.
+
+## Key Features
+
+*   **BYOK multi-provider chat:** Groq, Gemini, OpenAI, OpenRouter, DeepSeek,
+    Qwen, GLM, Claude and local Ollama / Llama.cpp — each model with its own
+    API key.
+*   **Multi-model LLM benchmark:** select models across providers, fire
+    parallel requests, and compare side-by-side response cards with
+    reasoning/thinking blocks rendered.
+*   **Browser-based AI IDE:** multi-repo workspaces with real Git (commits,
+    branches, ZIP export/import), file explorer, live preview, and an AI agent
+    with tool calling.
+*   **One client, many tools:** RAG Playground, Notes page, MCP tool servers,
+    group debate mode, and optional cloud sync — all 100% client-side.
+
+## Quick Start
+
+**Live app:** [Launch on GitHub Pages](https://traliran.github.io/traliran-ai-hub/)
+
+Run locally — it's just static files:
+
+```sh
+git clone https://github.com/traliran/traliran-ai-hub.git
+cd traliran-ai-hub
+python3 -m http.server 8080
+# open http://localhost:8080
+```
+
+Or with Docker:
+
+```sh
+docker build -t traliran-ai-hub .
+docker run -d -p 8080:80 traliran-ai-hub
+# open http://localhost:8080
+```
 
 ---
 
@@ -36,13 +82,6 @@ I build custom deployments with pre-configured prompt libraries, custom UI, and 
 ### Assistant Store
 
 Inside, you can unlock exclusive Premium Bots (advanced system prompts and configurations for scriptwriters, prompt engineers, and content creators) for just **$4 – $6**. Skip hours of tedious prompt tuning and get production-ready tools for the price of a coffee!
-
----
-
-## 🛡️ 100% Privacy-First & Serverless
-* **Zero Middleman Servers:** The application is 100% client-side and runs directly in your browser.
-* **Direct Routing:** Your API keys are stored strictly in your browser's local storage (IndexedDB) and sent straight to official provider endpoints. No logs, no data collection, no leaks.
-* **AGPLv3 Guaranteed:** Complete freedom to audit, inspect, and self-host, backed by a strong copyleft license.
 
 ---
 
@@ -154,25 +193,6 @@ await MCP_MANAGER.connectOne(entry.id);
 > Note: the agentic MCP mode runs only when a **single** model is selected (it is disabled in multi-model compare mode), and your server must allow CORS from the app's domain.
 
 ---
-
-### 🐳 Run via Docker (Self-Hosted)
-
-If you want to run this app locally using Docker, you can build and run it yourself:
-
-1. Clone the repository:
-```
-   git clone https://github.com/traliran/traliran-ai-hub.git
-   cd traliran-ai-hub
-```
-2. Build the Docker image:
-```
-docker build -t traliran-ai-hub .
-```
-3. Run the container:
-```
-docker run -d -p 8080:80 traliran-ai-hub
-```
-Open http://localhost:8080 in your browser.
 
    
 ## ⚖️ License & Open Source Terms
