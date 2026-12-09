@@ -10,15 +10,15 @@ Most AI chat tools make you run a Docker/Python backend or install an Electron s
 
 > **Current version:** `4.1.0`
 
-<img width="2388" height="1195" alt="main" src="https://github.com/user-attachments/assets/8e08c40e-cfc7-466d-87cc-f3a4ae2ef99e" />
+<img width="2388" height="1195" alt="Traliran AI Hub chat interface with API configuration sidebar and welcome screen" src="https://github.com/user-attachments/assets/8e08c40e-cfc7-466d-87cc-f3a4ae2ef99e" />
 
-<img width="1873" height="1030" alt="debate panel" src="https://github.com/user-attachments/assets/7ee56e9d-e4bd-4cac-b466-afe62f79816b" />
+<img width="1873" height="1030" alt="AI Group Debate Panel for submitting an idea to multiple specialized agents" src="https://github.com/user-attachments/assets/7ee56e9d-e4bd-4cac-b466-afe62f79816b" />
 
-<img width="2388" height="1195" alt="notes" src="https://github.com/user-attachments/assets/8ce63eda-ceec-442a-990e-4f9920c3e107" />
+<img width="2388" height="1195" alt="Markdown notes editor with local storage, import, export, and RAG actions" src="https://github.com/user-attachments/assets/8ce63eda-ceec-442a-990e-4f9920c3e107" />
 
-<img width="1876" height="1030" alt="ide" src="https://github.com/user-attachments/assets/26a26954-dbe2-448a-84a9-279bc44f8495" />
+<img width="1876" height="1030" alt="AI IDE with workspace file tree, code editor, and agent chat panel" src="https://github.com/user-attachments/assets/26a26954-dbe2-448a-84a9-279bc44f8495" />
 
-<img width="1878" height="1036" alt="mcp panel" src="https://github.com/user-attachments/assets/513f0060-f5e7-414b-883a-5e651124a529" />
+<img width="1878" height="1036" alt="MCP Servers dialog showing a connected DuckDuckGo server and its tools" src="https://github.com/user-attachments/assets/513f0060-f5e7-414b-883a-5e651124a529" />
 
 ---
 
