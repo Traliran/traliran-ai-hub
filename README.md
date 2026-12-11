@@ -10,7 +10,7 @@ Most AI chat tools make you run a Docker/Python backend or install an Electron s
 
 > **Current version:** `4.2.0`
 
-<img width="2388" height="1195" alt="Traliran AI Hub chat interface with API configuration sidebar and welcome screen" src="https://github.com/user-attachments/assets/8e08c40e-cfc7-466d-87cc-f3a4ae2ef99e" />
+<img width="2388" height="1195" alt="Traliran AI Hub chat interface with API configuration sidebar and welcome screen" src="https://github.com/user-attachments/assets/bb0ad156-042c-4df4-a5e9-db4a7a172fc5" />
 
 <img width="1873" height="1030" alt="AI Group Debate Panel for submitting an idea to multiple specialized agents" src="https://github.com/user-attachments/assets/7ee56e9d-e4bd-4cac-b466-afe62f79816b" />
 
