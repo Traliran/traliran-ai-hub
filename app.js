@@ -70,13 +70,16 @@ let sessions = [];
 let currentSessionId = null;
 let selectedMultiModels = [];
 let currentAbortController = null;
+let currentProvider = resolveProviderName(STORAGE.getItem('gem_provider') || 'groq');
+let currentModel = '';
 
-const apiProvider = document.getElementById('apiProvider');
 const apiKeyValue = document.getElementById('apiKeyValue');
 const apiEndpoint = document.getElementById('apiEndpoint');
 const apiKeyContainer = document.getElementById('apiKeyContainer');
 const endpointContainer = document.getElementById('endpointContainer');
-const botModelSelect = document.getElementById('botModel');
+const modelPickerBtn = document.getElementById('modelPickerBtn');
+const modelPickerLabel = document.getElementById('modelPickerLabel');
+const multiModelSearch = document.getElementById('multiModelSearch');
 const refreshModelsBtn = document.getElementById('refreshModelsBtn');
 const botNameInput = document.getElementById('botName');
 const botPromptInput = document.getElementById('botPrompt');
@@ -181,7 +184,7 @@ summarizeChatBtn.addEventListener('click', async () => {
         return;
     }
     
-    const providerName = resolveProviderName(apiProvider.value);
+    const providerName = currentProvider;
     const hasKey = providerRequiresKey(providerName);
     const apiKey = apiKeyValue.value.trim();
     const endpoint = apiEndpoint.value.trim();
@@ -193,7 +196,7 @@ summarizeChatBtn.addEventListener('click', async () => {
         return;
     }
     
-    const modelId = botModelSelect.value;
+    const modelId = currentModel;
     if (!modelId) {
         notifyWarning('Please select an AI model!');
         openSidebarUniversal();
@@ -429,7 +432,7 @@ function loadApiSettings() {
         }
         STORAGE.setItem('gem_provider', provider);
     }
-    apiProvider.value = provider;
+    currentProvider = provider;
     handleProviderChange(provider);
 
     apiKeyValue.value = STORAGE.getItem(`gem_key_${provider}`) || '';
@@ -452,7 +455,7 @@ function loadApiSettings() {
 }
 
 function saveApiSettings() {
-    const provider = apiProvider.value;
+    const provider = currentProvider;
     STORAGE.setItem('gem_provider', provider);
     STORAGE.setItem(`gem_key_${provider}`, apiKeyValue.value.trim());
     STORAGE.setItem(`gem_endpoint_${provider}`, apiEndpoint.value.trim());
@@ -478,18 +481,31 @@ function scheduleApiSettingsSave() {
 function updateWelcomeModelInfo() {
     const badgeText = document.getElementById('activeModelBadgeText');
     if (!badgeText) return;
-    const provider = apiProvider.value || 'no provider';
+    const provider = getProviderLabel(currentProvider);
     let model = 'no model selected';
     if (selectedMultiModels.length > 0) {
         model = selectedMultiModels.length + ' models (multi-model mode)';
-    } else if (botModelSelect.value) {
-        model = botModelSelect.value;
+    } else if (currentModel) {
+        model = currentModel;
     }
     badgeText.textContent = provider + ' / ' + model;
 }
 
+function updateModelPickerLabel() {
+    if (!modelPickerLabel) return;
+    const provider = getProviderLabel(currentProvider);
+    const model = selectedMultiModels.length > 0
+        ? `${selectedMultiModels.length} models`
+        : (currentModel || 'Select model');
+    modelPickerLabel.textContent = provider + ' & ' + model;
+    if (modelPickerBtn) {
+        modelPickerBtn.title = `${provider} & ${model}`;
+    }
+}
+
 function handleProviderChange(provider) {
     const name = resolveProviderName(provider);
+    currentProvider = name;
     const details = getProviderDescriptor(name);
     if (details.hasKey) {
         apiKeyContainer.classList.remove('hidden');
@@ -500,7 +516,9 @@ function handleProviderChange(provider) {
     }
     apiEndpoint.value = STORAGE.getItem(`gem_endpoint_${name}`) || details.url;
     apiKeyValue.value = STORAGE.getItem(`gem_key_${name}`) || '';
+    currentModel = '';
     selectedMultiModels = [];
+    updateModelPickerLabel();
     updateMultiModelUI();
 }
 
@@ -533,9 +551,11 @@ async function populateMultiModelList() {
 
         const section = document.createElement('div');
         section.className = 'mb-2';
+        section.dataset.multiSection = 'true';
+        section.dataset.provider = (providerName + ' ' + getProviderLabel(providerName)).toLowerCase();
         const header = document.createElement('div');
         header.className = 'text-[11px] font-bold text-indigo-300 uppercase tracking-wider mb-1 flex items-center justify-between';
-        header.innerHTML = `<span>${providerName}</span><span class="text-gray-600 font-mono normal-case text-[10px] truncate ml-2">${cfg.endpoint}</span>`;
+        header.innerHTML = `<span>${getProviderLabel(providerName)}</span><span class="text-gray-600 font-mono normal-case text-[10px] truncate ml-2">${cfg.endpoint}</span>`;
         section.appendChild(header);
 
         let models = [];
@@ -572,6 +592,8 @@ async function populateMultiModelList() {
         models.forEach(modelId => {
             const item = document.createElement('label');
             item.className = 'flex items-center gap-2 p-1.5 hover:bg-gray-900 rounded text-xs text-gray-300 cursor-pointer';
+            item.dataset.multiItem = 'true';
+            item.dataset.search = modelId.toLowerCase();
 
             const checkbox = document.createElement('input');
             checkbox.type = 'checkbox';
@@ -602,11 +624,31 @@ async function populateMultiModelList() {
 
     if (totalModels === 0) {
         multiModelList.innerHTML = '<p class="text-xs text-gray-500">No models available. Configure API keys (or local endpoints) for the providers you want to compare.</p>';
+    } else {
+        filterMultiModelList();
     }
+}
+
+function filterMultiModelList() {
+    if (!multiModelSearch) return;
+    const query = multiModelSearch.value.trim().toLowerCase();
+    multiModelList.querySelectorAll('[data-multi-section]').forEach(section => {
+        const provider = (section.dataset.provider || '').toLowerCase();
+        const providerMatch = !query || provider.includes(query);
+        const items = section.querySelectorAll('[data-multi-item]');
+        let visible = 0;
+        items.forEach(item => {
+            const match = providerMatch || !query || (item.dataset.search || '').includes(query);
+            item.classList.toggle('hidden', !match);
+            if (match) visible += 1;
+        });
+        section.classList.toggle('hidden', Boolean(query) && !providerMatch && visible === 0);
+    });
 }
 
 openMultiModelBtn.addEventListener('click', () => {
     multiModelModal.classList.remove('hidden');
+    multiModelSearch.value = '';
     populateMultiModelList();
 });
 
@@ -631,11 +673,10 @@ function updateMultiModelUI() {
             ? `Cross-Provider Compare: ${selectedMultiModels.length} models (${providerCount} providers)`
             : `Parallel Mode Active: ${selectedMultiModels.length} models`;
         multiModelBadge.classList.remove('hidden');
-        botModelSelect.disabled = true;
     } else {
         multiModelBadge.classList.add('hidden');
-        botModelSelect.disabled = false;
     }
+    updateModelPickerLabel();
     updateStatusCard();
 }
 
@@ -762,46 +803,122 @@ function loadActiveSessionChat() {
     updateSummarizeButtonVisibility();
 }
 
-async function fetchActiveModels() {
-    const provider = resolveProviderName(apiProvider.value);
+async function fetchActiveModels(providerName) {
+    const provider = resolveProviderName(providerName || currentProvider);
     const hasKey = providerRequiresKey(provider);
     const key = apiKeyValue.value.trim();
     const endpoint = apiEndpoint.value.trim() || getProviderDescriptor(provider).url;
 
     if (hasKey && !key) {
-        botModelSelect.innerHTML = '<option value="">(Provide API key for models)</option>';
+        currentModel = '';
+        updateModelPickerLabel();
         updateWelcomeModelInfo();
-        return;
+        return [];
     }
-    botModelSelect.innerHTML = '<option value="">Loading models...</option>';
 
     try {
         const models = await fetchModelList(endpoint, key, hasKey, provider);
-
         if (models.length === 0) {
-            botModelSelect.innerHTML = '<option value="">No models found</option>';
+            currentModel = '';
+            updateModelPickerLabel();
             updateWelcomeModelInfo();
-            return;
+            return [];
         }
 
         const savedSelected = STORAGE.getItem(`gem_selected_model_${provider}`);
-        botModelSelect.innerHTML = '';
-        models.forEach(modelId => {
-            botModelSelect.add(new Option(modelId, modelId));
-        });
-
-        if (savedSelected && [...botModelSelect.options].some(o => o.value === savedSelected)) {
-            botModelSelect.value = savedSelected;
-        } else {
-            botModelSelect.selectedIndex = 0;
-        }
-        STORAGE.setItem(`gem_selected_model_${provider}`, botModelSelect.value);
+        currentModel = savedSelected && models.includes(savedSelected) ? savedSelected : models[0];
+        STORAGE.setItem(`gem_selected_model_${provider}`, currentModel);
+        updateModelPickerLabel();
         updateStatusCard();
+        return models;
     } catch (err) {
         console.error(err);
-        botModelSelect.innerHTML = '<option value="">Error fetching model list</option>';
+        currentModel = '';
+        updateModelPickerLabel();
         updateWelcomeModelInfo();
+        return [];
     }
+}
+
+function buildModelPickerGroups(provider, models, loading) {
+    const providerItems = Object.keys(PROVIDERS).map(key => ({
+        value: key,
+        label: getProviderLabel(key),
+        meta: key,
+        selected: key === provider
+    }));
+    let modelItems;
+    if (loading) {
+        modelItems = [{ value: '', label: 'Loading models...', disabled: true }];
+    } else if (models.length === 0) {
+        modelItems = [{ value: '', label: 'No models available for this provider', disabled: true }];
+    } else {
+        modelItems = models.map(modelId => ({
+            value: modelId,
+            label: modelId,
+            meta: provider,
+            selected: provider === currentProvider && modelId === currentModel
+        }));
+    }
+    return [
+        { key: 'provider', label: 'Providers', items: providerItems },
+        { key: 'model', label: 'Models', items: modelItems }
+    ];
+}
+
+async function loadPickerModels(provider) {
+    try {
+        return await fetchProviderModels(provider);
+    } catch (err) {
+        console.error(err);
+        return [];
+    }
+}
+
+function openModelPicker() {
+    showAppPicker({
+        title: 'Provider & Model',
+        message: 'Search and choose a provider, then select its model.',
+        searchPlaceholder: 'Search providers or models...',
+        groups: buildModelPickerGroups(currentProvider, [], true),
+        value: currentModel,
+        onReady: async function (picker) {
+            const requested = currentProvider;
+            const models = await loadPickerModels(requested);
+            if (requested !== currentProvider) return;
+            picker.update(buildModelPickerGroups(currentProvider, models, false));
+        },
+        onSelect: function (item, picker) {
+            if (item.group === 'provider') {
+                if (item.value !== currentProvider) {
+                    const requested = resolveProviderName(item.value);
+                    handleProviderChange(requested);
+                    saveApiSettings();
+                    picker.update(buildModelPickerGroups(currentProvider, [], true));
+                    loadPickerModels(requested).then(function (models) {
+                        if (requested !== currentProvider) return;
+                        if (models.length > 0) {
+                            const saved = STORAGE.getItem(`gem_selected_model_${requested}`);
+                            currentModel = saved && models.includes(saved) ? saved : models[0];
+                            STORAGE.setItem(`gem_selected_model_${requested}`, currentModel);
+                            updateModelPickerLabel();
+                            updateStatusCard();
+                        }
+                        picker.update(buildModelPickerGroups(currentProvider, models, false));
+                    });
+                }
+                return false;
+            }
+            if (item.group === 'model' && item.value) {
+                currentModel = item.value;
+                STORAGE.setItem(`gem_selected_model_${currentProvider}`, currentModel);
+                selectedMultiModels = [];
+                updateMultiModelUI();
+                updateStatusCard();
+            }
+            return true;
+        }
+    });
 }
 
 function copyTextToClipboard(text, successMessage = 'Copied to clipboard!') {
@@ -1349,7 +1466,7 @@ async function runAgenticSingleModel(session, modelId, providerName, endpoint, a
 }
 
 async function triggerAiResponse(session) {
-    const providerName = resolveProviderName(apiProvider.value);
+    const providerName = currentProvider;
     const hasKey = providerRequiresKey(providerName);
     const apiKey = apiKeyValue.value.trim();
     const endpoint = apiEndpoint.value.trim();
@@ -1363,7 +1480,7 @@ async function triggerAiResponse(session) {
         return;
     }
 
-    const activeModels = selectedMultiModels.length > 0 ? selectedMultiModels : [botModelSelect.value];
+    const activeModels = selectedMultiModels.length > 0 ? selectedMultiModels : [currentModel];
     if (activeModels.length === 1 && !activeModels[0]) {
         notifyWarning('Please select an AI model!');
         openSidebarUniversal();
@@ -1590,10 +1707,10 @@ startGroupDebateBtn.addEventListener('click', async () => {
         return;
     }
 
-    const providerName = resolveProviderName(apiProvider.value);
+    const providerName = currentProvider;
     const apiKey = apiKeyValue.value.trim();
     const endpoint = apiEndpoint.value.trim();
-    const model = botModelSelect.value;
+    const model = currentModel;
     if (providerRequiresKey(providerName) && !apiKey) {
         notifyWarning('Please enter your API key!');
         groupChatModal.classList.add('hidden');
@@ -1675,11 +1792,7 @@ startGroupDebateBtn.addEventListener('click', async () => {
     groupIdeaInput.value = '';
 });
 
-apiProvider.addEventListener('change', (e) => {
-    handleProviderChange(e.target.value);
-    saveApiSettings();
-    fetchActiveModels();
-});
+modelPickerBtn.addEventListener('click', openModelPicker);
 apiKeyValue.addEventListener('input', scheduleApiSettingsSave);
 apiKeyValue.addEventListener('change', () => { saveApiSettings(); fetchActiveModels(); });
 apiEndpoint.addEventListener('input', scheduleApiSettingsSave);
@@ -1687,17 +1800,14 @@ apiEndpoint.addEventListener('change', () => { saveApiSettings(); fetchActiveMod
 botNameInput.addEventListener('input', scheduleApiSettingsSave);
 botPromptInput.addEventListener('input', scheduleApiSettingsSave);
 personalInfoInput.addEventListener('input', scheduleApiSettingsSave);
-botModelSelect.addEventListener('change', () => {
-    STORAGE.setItem(`gem_selected_model_${resolveProviderName(apiProvider.value)}`, botModelSelect.value);
-    updateStatusCard();
-});
+multiModelSearch.addEventListener('input', filterMultiModelList);
 
 tempInput.addEventListener('input', (e) => { tempValue.textContent = e.target.value; scheduleApiSettingsSave(); });
 topPInput.addEventListener('input', (e) => { topPValue.textContent = e.target.value; scheduleApiSettingsSave(); });
 tokensInput.addEventListener('input', scheduleApiSettingsSave);
 tokensInput.addEventListener('change', saveApiSettings);
 
-refreshModelsBtn.addEventListener('click', fetchActiveModels);
+refreshModelsBtn.addEventListener('click', () => fetchActiveModels());
 newChatBtn.addEventListener('click', createNewSession);
 
 toggleChatsBtn.addEventListener('click', () => {
@@ -1826,13 +1936,13 @@ closeHelpModalBtn.addEventListener('click', () => { helpModal.classList.add('hid
 
 exportJsonBtn.addEventListener('click', () => {
     const config = {
-        provider: resolveProviderName(apiProvider.value),
+        provider: currentProvider,
         apiKey: apiKeyValue.value.trim(),
         endpoint: apiEndpoint.value.trim(),
         botName: botNameInput.value.trim(),
         systemPrompt: botPromptInput.value.trim(),
         personalInfo: personalInfoInput.value.trim(),
-        selectedModel: botModelSelect.value,
+        selectedModel: currentModel,
         temperature: parseFloat(tempInput.value),
         topP: parseFloat(topPInput.value),
         maxTokens: getMaxTokens()
@@ -1853,9 +1963,8 @@ importJsonInput.addEventListener('change', (e) => {
     reader.onload = function(event) {
         try {
             const config = JSON.parse(event.target.result);
-            const importedProvider = config.provider ? resolveProviderName(config.provider) : null;
-            if (importedProvider && PROVIDERS[importedProvider]) apiProvider.value = importedProvider;
-            handleProviderChange(apiProvider.value);
+            const importedProvider = config.provider ? resolveProviderName(config.provider) : currentProvider;
+            handleProviderChange(importedProvider);
             if (config.apiKey) apiKeyValue.value = config.apiKey;
             if (config.endpoint) apiEndpoint.value = config.endpoint;
             if (config.botName) botNameInput.value = config.botName;
@@ -1865,7 +1974,7 @@ importJsonInput.addEventListener('change', (e) => {
             if (config.topP !== undefined) { topPInput.value = config.topP; topPValue.textContent = config.topP; }
             if (config.maxTokens !== undefined) tokensInput.value = config.maxTokens;
             saveApiSettings();
-            if (config.selectedModel) STORAGE.setItem(`gem_selected_model_${resolveProviderName(apiProvider.value)}`, config.selectedModel);
+            if (config.selectedModel) STORAGE.setItem(`gem_selected_model_${currentProvider}`, config.selectedModel);
             fetchActiveModels();
             notifySuccess('Configuration Loaded!');
             closeSidebarUniversal();
@@ -1878,8 +1987,8 @@ importJsonInput.addEventListener('change', (e) => {
 });
 
 function updateStatusCard() {
-    const provider = resolveProviderName(apiProvider.value).toUpperCase();
-    const model = selectedMultiModels.length > 0 ? `[Multi Mode: ${selectedMultiModels.length} models]` : (botModelSelect.value || 'no active model');
+    const provider = currentProvider.toUpperCase();
+    const model = selectedMultiModels.length > 0 ? `[Multi Mode: ${selectedMultiModels.length} models]` : (currentModel || 'no active model');
     const name = escapeHtml(botNameInput.value.trim() || 'Default AI');
     const prompt = escapeHtml(botPromptInput.value.trim());
     const providerLine = `Provider: ${escapeHtml(provider)} | ${escapeHtml(model)}`;

@@ -46,6 +46,10 @@ let apiConfig = {
     model: ''
 };
 
+// Form state for the combined provider & model picker.
+let formProvider = 'groq';
+let formModel = '';
+
 // ==================== DOM ELEMENTS ====================
 
 let filesTabBtn, versionControlTabBtn;
@@ -1649,96 +1653,181 @@ function switchRightTab(tabName) {
 }
 
 function loadSettingsIntoForm() {
-    const providerSelect = document.getElementById('apiProvider');
     const apiKeyInput = document.getElementById('apiKey');
-    const apiModelSelect = document.getElementById('apiModel');
     const apiBaseUrlInput = document.getElementById('apiBaseUrl');
     const customUrlGroup = document.getElementById('customUrlGroup');
 
-    if (providerSelect) providerSelect.value = apiConfig.provider || 'groq';
+    formProvider = resolveProviderName(apiConfig.provider || 'groq');
+    formModel = apiConfig.model || '';
     if (apiKeyInput) apiKeyInput.value = apiConfig.apiKey || '';
     if (apiBaseUrlInput) apiBaseUrlInput.value = apiConfig.endpoint || '';
-    if (customUrlGroup) customUrlGroup.classList.toggle('hidden', apiConfig.provider !== 'custom');
+    if (customUrlGroup) customUrlGroup.classList.toggle('hidden', formProvider !== 'custom');
+    updateModelPickerLabel();
 
-    // Populate models first, then restore saved value
-    updateModelSuggestions().then(() => {
-        if (apiConfig.model && apiModelSelect) {
-            if ([...apiModelSelect.options].some(o => o.value === apiConfig.model)) {
-                apiModelSelect.value = apiConfig.model;
-            } else {
-                const opt = document.createElement('option');
-                opt.value = apiConfig.model;
-                opt.textContent = apiConfig.model + ' (saved)';
-                apiModelSelect.appendChild(opt);
-                apiModelSelect.value = apiConfig.model;
-            }
-        }
-    });
+    // Populate models and restore the saved model when available.
+    updateModelSuggestions();
 }
 
 function updateModelSuggestions() {
-    const provider = document.getElementById('apiProvider').value;
-    const modelSelect = document.getElementById('apiModel');
     const hint = document.getElementById('modelHint');
     const customUrlGroup = document.getElementById('customUrlGroup');
 
-    if (customUrlGroup) customUrlGroup.classList.toggle('hidden', provider !== 'custom');
+    if (customUrlGroup) customUrlGroup.classList.toggle('hidden', formProvider !== 'custom');
     if (hint) hint.textContent = 'Enter API key to load available models.';
+    updateModelPickerLabel();
 
     return fetchActiveModels();
 }
 
 async function fetchActiveModels() {
-    const provider = resolveProviderName(document.getElementById('apiProvider').value);
-    const modelSelect = document.getElementById('apiModel');
+    const provider = resolveProviderName(formProvider);
     const hint = document.getElementById('modelHint');
-    const apiKey = document.getElementById('apiKey').value.trim();
+    const apiKeyInput = document.getElementById('apiKey');
+    const apiBaseUrlInput = document.getElementById('apiBaseUrl');
+    const apiKey = apiKeyInput ? apiKeyInput.value.trim() : '';
     const hasKey = providerRequiresKey(provider);
-    const customUrl = document.getElementById('apiBaseUrl').value.trim();
+    const customUrl = apiBaseUrlInput ? apiBaseUrlInput.value.trim() : '';
     // Custom providers are not in PROVIDERS, so only a user-supplied URL is valid.
     const endpoint = customUrl || (PROVIDERS[provider] ? getProviderDescriptor(provider).url : '');
 
     if (hasKey && !apiKey) {
-        modelSelect.innerHTML = '<option value="">(Enter API key to load models)</option>';
+        formModel = '';
+        updateModelPickerLabel();
         if (hint) hint.textContent = 'Paste your API key above and click refresh.';
-        return;
+        return [];
     }
     if (!endpoint) {
-        modelSelect.innerHTML = '<option value="">(Enter base URL to load models)</option>';
+        formModel = '';
+        updateModelPickerLabel();
         if (hint) hint.textContent = 'Provide a base URL above and click refresh.';
-        return;
+        return [];
     }
 
-    const previousValue = modelSelect.value;
-    modelSelect.innerHTML = '<option value="">Loading models...</option>';
+    const previousValue = formModel;
 
     try {
         const models = await fetchModelList(endpoint, apiKey, hasKey, provider);
 
         if (models.length === 0) {
-            modelSelect.innerHTML = '<option value="">No models found</option>';
+            formModel = '';
+            updateModelPickerLabel();
             if (hint) hint.textContent = 'No chat models available for this provider.';
-            return;
+            return [];
         }
 
-        modelSelect.innerHTML = '';
-        models.forEach(m => modelSelect.add(new Option(m, m)));
-
-        if (previousValue && [...modelSelect.options].some(o => o.value === previousValue)) {
-            modelSelect.value = previousValue;
-        }
+        formModel = previousValue || models[0];
+        updateModelPickerLabel();
         if (hint) hint.textContent = `${models.length} models loaded. Select one above.`;
+        return models;
     } catch (err) {
         console.error('[MODEL FETCH]', err);
-        modelSelect.innerHTML = '<option value="">Error loading models</option>';
+        formModel = '';
+        updateModelPickerLabel();
         if (hint) hint.textContent = 'Failed to fetch: ' + err.message;
+        return [];
     }
 }
 
+function updateModelPickerLabel() {
+    const label = document.getElementById('modelPickerLabel');
+    if (!label) return;
+    const provider = getProviderLabel(formProvider);
+    label.textContent = provider + ' & ' + (formModel || 'Select model');
+}
+
+function buildIdeModelPickerGroups(provider, models, loading) {
+    const providerKeys = Object.keys(PROVIDERS);
+    if (!providerKeys.includes('custom')) providerKeys.push('custom');
+    const providerItems = providerKeys.map(key => ({
+        value: key,
+        label: getProviderLabel(key),
+        meta: key,
+        selected: key === provider
+    }));
+    let modelItems;
+    if (loading) {
+        modelItems = [{ value: '', label: 'Loading models...', disabled: true }];
+    } else if (models.length === 0) {
+        modelItems = [{ value: '', label: 'No models available for this provider', disabled: true }];
+    } else {
+        modelItems = models.map(modelId => ({
+            value: modelId,
+            label: modelId,
+            meta: provider,
+            selected: modelId === formModel
+        }));
+    }
+    return [
+        { key: 'provider', label: 'Providers', items: providerItems },
+        { key: 'model', label: 'Models', items: modelItems }
+    ];
+}
+
+async function loadIdePickerModels(provider) {
+    const name = resolveProviderName(provider);
+    const hasKey = providerRequiresKey(name);
+    const apiKeyInput = document.getElementById('apiKey');
+    const apiBaseUrlInput = document.getElementById('apiBaseUrl');
+    const apiKey = apiKeyInput ? apiKeyInput.value.trim() : '';
+    const customUrl = apiBaseUrlInput ? apiBaseUrlInput.value.trim() : '';
+    const endpoint = customUrl || (PROVIDERS[name] ? getProviderDescriptor(name).url : '');
+    if (hasKey && !apiKey) return [];
+    if (!endpoint) return [];
+    try {
+        return await fetchModelList(endpoint, apiKey, hasKey, name);
+    } catch (err) {
+        console.error('[MODEL FETCH]', err);
+        return [];
+    }
+}
+
+function openIdeModelPicker() {
+    const customUrlGroup = document.getElementById('customUrlGroup');
+    showAppPicker({
+        title: 'Provider & Model',
+        message: 'Search and choose a provider, then select its model.',
+        searchPlaceholder: 'Search providers or models...',
+        groups: buildIdeModelPickerGroups(formProvider, [], true),
+        value: formModel,
+        onReady: async function (picker) {
+            const requested = formProvider;
+            const models = await loadIdePickerModels(requested);
+            if (requested !== formProvider) return;
+            picker.update(buildIdeModelPickerGroups(formProvider, models, false));
+        },
+        onSelect: function (item, picker) {
+            if (item.group === 'provider') {
+                if (item.value !== formProvider) {
+                    const requested = resolveProviderName(item.value);
+                    formProvider = requested;
+                    formModel = '';
+                    if (customUrlGroup) customUrlGroup.classList.toggle('hidden', formProvider !== 'custom');
+                    updateModelPickerLabel();
+                    picker.update(buildIdeModelPickerGroups(formProvider, [], true));
+                    loadIdePickerModels(requested).then(function (models) {
+                        if (requested !== formProvider) return;
+                        if (models.length > 0 && !formModel) {
+                            formModel = models[0];
+                            updateModelPickerLabel();
+                        }
+                        picker.update(buildIdeModelPickerGroups(formProvider, models, false));
+                    });
+                }
+                return false;
+            }
+            if (item.group === 'model' && item.value) {
+                formModel = item.value;
+                updateModelPickerLabel();
+            }
+            return true;
+        }
+    });
+}
+
 async function saveApiSettings() {
-    const provider = resolveProviderName(document.getElementById('apiProvider').value);
+    const provider = resolveProviderName(formProvider);
     const apiKey = document.getElementById('apiKey').value.trim();
-    const model = document.getElementById('apiModel').value.trim();
+    const model = formModel.trim();
     const baseUrl = document.getElementById('apiBaseUrl').value.trim();
     const statusEl = document.getElementById('settingsStatus');
     const hasKey = providerRequiresKey(provider);
@@ -1782,6 +1871,16 @@ window.switchRightTab = switchRightTab;
 window.updateModelSuggestions = updateModelSuggestions;
 window.saveApiSettings = saveApiSettings;
 window.fetchActiveModels = fetchActiveModels;
+
+function bindModelPickerButton() {
+    const btn = document.getElementById('modelPickerBtn');
+    if (btn) btn.addEventListener('click', openIdeModelPicker);
+}
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bindModelPickerButton);
+} else {
+    bindModelPickerButton();
+}
 
 // ==================== AUTH & SETTINGS SYNC ====================
 
