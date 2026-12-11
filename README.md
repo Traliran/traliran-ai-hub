@@ -8,7 +8,7 @@
 
 Most AI chat tools make you run a Docker/Python backend or install an Electron shell before you can talk to your own API keys. Traliran AI Hub is a serverless AI web client — a zero-backend Ollama / OpenRouter client with BYOK LLM chat, a browser-based AI IDE, and a multi-model LLM benchmark that runs entirely in your browser. No server, no install: keys stay in your browser's IndexedDB and requests go straight to the provider.
 
-> **Current version:** `4.1.0`
+> **Current version:** `4.2.0`
 
 <img width="2388" height="1195" alt="Traliran AI Hub chat interface with API configuration sidebar and welcome screen" src="https://github.com/user-attachments/assets/8e08c40e-cfc7-466d-87cc-f3a4ae2ef99e" />
 
