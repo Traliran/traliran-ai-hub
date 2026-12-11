@@ -8,7 +8,7 @@
 
 Most AI chat tools make you run a Docker/Python backend or install an Electron shell before you can talk to your own API keys. Traliran AI Hub is a serverless AI web client — a zero-backend Ollama / OpenRouter client with BYOK LLM chat, a browser-based AI IDE, and a multi-model LLM benchmark that runs entirely in your browser. No server, no install: keys stay in your browser's IndexedDB and requests go straight to the provider.
 
-> **Current version:** `4.1.0`
+> **Current version:** `4.2.0`
 
 <img width="2388" height="1195" alt="Traliran AI Hub chat interface with API configuration sidebar and welcome screen" src="https://github.com/user-attachments/assets/8e08c40e-cfc7-466d-87cc-f3a4ae2ef99e" />
 
@@ -34,7 +34,7 @@ deploy.
 ## Key Features
 
 *   **BYOK multi-provider chat:** Groq, Gemini, OpenAI, OpenRouter, DeepSeek,
-    Qwen, GLM, Claude and local Ollama / Llama.cpp — each model with its own
+    Qwen, GLM, NVIDIA, Claude and local Ollama / Llama.cpp — each model with its own
     API key.
 *   **Multi-model LLM benchmark:** select models across providers, fire
     parallel requests, and compare side-by-side response cards with
@@ -87,7 +87,7 @@ Inside, you can unlock exclusive Premium Bots (advanced system prompts and confi
 
 ## 🚀 Key Features
 
-*   **Multi-Provider Support:** Seamlessly switch between top cloud APIs (Groq, Gemini, OpenAI, OpenRouter, DeepSeek, Qwen, GLM, Claude) and local LLMs (Ollama, Llama.cpp).
+*   **Multi-Provider Support:** Seamlessly switch between top cloud APIs (Groq, Gemini, OpenAI, OpenRouter, DeepSeek, Qwen, GLM, NVIDIA, Claude) and local LLMs (Ollama, Llama.cpp).
 *   **⚡ Multi-Model Setup & Compare:** Select multiple models simultaneously — including across different providers (Groq + OpenAI + Claude, local models, etc.), each using its own configured API key. The app triggers parallel requests and renders side-by-side comparative cards with per-model and per-provider labels for instant benchmarking.
 *   **💡 Model Thinking Support:** Native rendering for reasoning models (like DeepSeek-R1). Structural thoughts are captured and organized into a clean, collapsible hidden dropdown block.
 *   **🧠 Conversation Summary:** Summarize the current discussion into your Personal AI context with one click (available once at least two AI responses exist).
