@@ -315,30 +315,17 @@
                 </div>
 
                 <div>
-                    <label class="block text-gray-400 text-xs font-bold mb-1">Provider</label>
-                    <select id="apiProvider" onchange="updateModelSuggestions()" class="w-full bg-gray-800 text-white text-sm rounded border border-gray-600 p-2 focus:border-blue-500 outline-none">
-                        <option value="openai">OpenAI</option>
-                        <option value="groq">Groq</option>
-                        <option value="google">Google Gemini</option>
-                        <option value="claude">Anthropic (Claude)</option>
-                        <option value="openrouter">OpenRouter</option>
-                        <option value="ollama">Ollama (Local)</option>
-                        <option value="llamacpp">Llama.cpp (Local)</option>
-                        <option value="custom">Custom Endpoint</option>
-                    </select>
-                </div>
-
-                <div>
                     <label class="block text-gray-400 text-xs font-bold mb-1">API Key</label>
                     <input type="password" id="apiKey" class="w-full bg-gray-800 text-white text-sm rounded border border-gray-600 p-2 focus:border-blue-500 outline-none" placeholder="sk-...">
                 </div>
 
                 <div>
-                    <label class="block text-gray-400 text-xs font-bold mb-1">Model Name</label>
+                    <label class="block text-gray-400 text-xs font-bold mb-1">Provider &amp; Model</label>
                     <div class="flex gap-2">
-                        <select id="apiModel" class="flex-1 bg-gray-800 text-white text-sm rounded border border-gray-600 p-2 focus:border-blue-500 outline-none">
-                            <option value="">(Enter API key to load models)</option>
-                        </select>
+                        <button id="modelPickerBtn" type="button" aria-haspopup="dialog" class="flex-1 bg-gray-800 text-white text-sm rounded border border-gray-600 p-2 focus:border-blue-500 outline-none flex items-center justify-between gap-2 text-left">
+                            <span id="modelPickerLabel" class="truncate">Select provider &amp; model</span>
+                            <svg class="svg-icon text-gray-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+                        </button>
                         <button id="refreshModelsBtn" onclick="fetchActiveModels()" class="bg-gray-700 hover:bg-gray-600 text-gray-300 text-xs px-2 rounded border border-gray-600" title="Refresh model list">🔄</button>
                     </div>
                     <p class="text-gray-500 text-xs mt-1" id="modelHint">Enter API key above, then pick a model.</p>

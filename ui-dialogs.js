@@ -245,7 +245,132 @@
         });
     }
 
+    // Searchable picker styled as the app's internal dialog.
+    // groups: [{ key, label, items: [{ value, label, meta, disabled, selected }] }]
+    // onSelect(item, picker) may return false to keep the dialog open.
+    function showAppPicker(options) {
+        var opts = options || {};
+        return new Promise(function (resolve) {
+            var settled = false;
+            var groups = opts.groups || [];
+            var finish = function (value) {
+                if (settled) return;
+                settled = true;
+                closeDialogOverlay();
+                resolve(value);
+            };
+            var parts = buildOverlay({ title: opts.title || 'Select', message: opts.message || '' });
+
+            var search = document.createElement('input');
+            search.type = 'search';
+            search.className = 'app-dialog-input app-picker-search';
+            search.placeholder = opts.searchPlaceholder || 'Search...';
+            search.setAttribute('aria-label', opts.searchPlaceholder || 'Search');
+            parts.card.appendChild(search);
+
+            var list = document.createElement('div');
+            list.className = 'app-picker-list';
+            parts.card.appendChild(list);
+
+            var empty = document.createElement('p');
+            empty.className = 'app-picker-empty hidden';
+            empty.textContent = opts.emptyText || 'Nothing found.';
+            parts.card.appendChild(empty);
+
+            var picker = {
+                update: function (nextGroups) {
+                    groups = nextGroups || [];
+                    render();
+                },
+                close: function () { finish(null); }
+            };
+
+            function render() {
+                list.innerHTML = '';
+                groups.forEach(function (group) {
+                    var section = document.createElement('div');
+                    section.className = 'app-picker-group';
+                    section.dataset.label = group.label || '';
+
+                    var heading = document.createElement('div');
+                    heading.className = 'app-picker-group-label';
+                    heading.textContent = group.label || '';
+                    section.appendChild(heading);
+
+                    (group.items || []).forEach(function (item) {
+                        var btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'app-picker-item' + (item.selected ? ' is-selected' : '');
+                        btn.dataset.search = ((item.label || '') + ' ' + (item.meta || '') + ' ' + (item.value || '')).toLowerCase();
+                        btn.disabled = item.disabled === true;
+
+                        var label = document.createElement('span');
+                        label.className = 'app-picker-item-label';
+                        label.textContent = item.label || item.value || '';
+                        btn.appendChild(label);
+
+                        if (item.meta) {
+                            var meta = document.createElement('span');
+                            meta.className = 'app-picker-item-meta';
+                            meta.textContent = item.meta;
+                            btn.appendChild(meta);
+                        }
+
+                        btn.addEventListener('click', function () {
+                            if (btn.disabled) return;
+                            var itemResult = { value: item.value, label: item.label, meta: item.meta, group: group.key };
+                            var keepOpen = typeof opts.onSelect === 'function' && opts.onSelect(itemResult, picker) === false;
+                            if (!keepOpen) finish(item.value);
+                        });
+                        section.appendChild(btn);
+                    });
+
+                    list.appendChild(section);
+                });
+                applyFilter();
+            }
+
+            function applyFilter() {
+                var query = search.value.trim().toLowerCase();
+                var visibleCount = 0;
+                Array.prototype.forEach.call(list.querySelectorAll('.app-picker-group'), function (group) {
+                    var groupMatch = !query || (group.dataset.label || '').toLowerCase().indexOf(query) !== -1;
+                    var groupVisible = 0;
+                    Array.prototype.forEach.call(group.querySelectorAll('.app-picker-item'), function (item) {
+                        var itemMatch = !query || groupMatch || (item.dataset.search || '').indexOf(query) !== -1;
+                        item.classList.toggle('hidden', !itemMatch);
+                        if (itemMatch) groupVisible += 1;
+                    });
+                    group.classList.toggle('hidden', groupVisible === 0);
+                    visibleCount += groupVisible;
+                });
+                empty.classList.toggle('hidden', visibleCount !== 0);
+            }
+
+            var actions = document.createElement('div');
+            actions.className = 'app-dialog-actions';
+            var cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.className = 'app-dialog-btn app-dialog-btn-secondary';
+            cancelBtn.setAttribute('data-dialog-cancel', 'true');
+            cancelBtn.textContent = opts.cancelText || 'Cancel';
+            cancelBtn.addEventListener('click', function () { finish(null); });
+            actions.appendChild(cancelBtn);
+            parts.card.appendChild(actions);
+
+            search.addEventListener('input', applyFilter);
+            parts.overlay.addEventListener('click', function (e) {
+                if (e.target === parts.overlay) finish(null);
+            });
+
+            render();
+            setTimeout(function () { search.focus(); }, 30);
+            if (typeof opts.onReady === 'function') opts.onReady(picker);
+        });
+    }
+
     // Expose helpers globally so Hub, IDE and Playground pages share one system.
+    window.showAppPicker = showAppPicker;
     window.notify = notify;
     window.notifySuccess = notifySuccess;
     window.notifyWarning = notifyWarning;
