@@ -11,7 +11,7 @@
 const MCP_STORAGE_KEY = 'gem_mcp_servers';
 
 // Single source of truth for the displayed hub version.
-const APP_VERSION = '4.2.0';
+const APP_VERSION = '4.1.0';
 
 // Programmatic MCP tool calling: the model writes a short async script that
 // runs in an isolated Web Worker and reaches MCP tools over a postMessage bridge.

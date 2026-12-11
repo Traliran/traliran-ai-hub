@@ -10,7 +10,6 @@ const PROVIDERS = {
     deepseek: { url: 'https://api.deepseek.com/v1', hasKey: true, type: 'openai' },
     qwen: { url: 'https://dashscope.aliyuncs.com/compatible-mode/v1', hasKey: true, type: 'openai' },
     glm: { url: 'https://open.bigmodel.cn/api/paas/v4', hasKey: true, type: 'openai' },
-    nvidia: { url: 'https://integrate.api.nvidia.com/v1', hasKey: true, type: 'openai' },
     claude: { url: 'https://api.anthropic.com/v1', hasKey: true, type: 'anthropic' },
     ollama: { url: 'http://localhost:11434/v1', hasKey: false, type: 'openai' },
     llamacpp: { url: 'http://localhost:8080/v1', hasKey: false, type: 'openai' }
