@@ -12,26 +12,26 @@
     <style>
         #monacoContainer { height: 100%; width: 100%; }
         .monaco-editor-container { flex: 1; overflow: hidden; }
-        .file-tree-item { cursor: pointer; padding: 2px 6px; border-radius: 4px; }
-        .file-tree-item:hover { background-color: rgba(251, 191, 36, 0.1); }
-        .file-tree-item.active { background-color: rgba(251, 191, 36, 0.2); }
+        .file-tree-item { cursor: pointer; padding: 2px 6px; border-radius: 2px; border-left: 2px solid transparent; transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease; }
+        .file-tree-item:hover { background-color: rgba(0, 168, 89, 0.16); border-left-color: rgba(0, 168, 89, 0.55); }
+        .file-tree-item.active { background-color: rgba(0, 168, 89, 0.16); border-left-color: #00A859; color: #F2F5F3; }
         .chat-scroll::-webkit-scrollbar { width: 6px; }
-        .chat-scroll::-webkit-scrollbar-track { background: #111827; }
-        .chat-scroll::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
-        .chat-scroll::-webkit-scrollbar-thumb:hover { background: #4b5563; }
-        /* Smooth width change when the agent panel stretches to full screen. */
+        .chat-scroll::-webkit-scrollbar-track { background: #000000; }
+        .chat-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 2px; }
+        .chat-scroll::-webkit-scrollbar-thumb:hover { background: rgba(0, 168, 89, 0.55); }
+        /* Fast deterministic transition for agent panel layout changes. */
         #agentSidebar {
-            transition: max-width 0.35s ease, transform 0.3s ease, opacity 0.25s ease;
+            transition: max-width 150ms ease, transform 150ms ease, opacity 120ms ease;
         }
         /* Entrance animation for agentic-only mode. */
         @keyframes agenticEnter {
-            from { opacity: 0; transform: translateY(14px) scale(0.99); }
-            to { opacity: 1; transform: none; }
+            from { opacity: 0; }
+            to { opacity: 1; }
         }
-        /* Gentle rise for the centered welcome block and input. */
+        /* Simple opacity fade for the centered welcome block and input. */
         @keyframes agenticFadeUp {
-            from { opacity: 0; transform: translateY(10px); }
-            to { opacity: 1; transform: none; }
+            from { opacity: 0; }
+            to { opacity: 1; }
         }
         /* Agentic-only mode: show only the agent chat, hide editor and files. */
         body.agentic-only #filesSidebar,
