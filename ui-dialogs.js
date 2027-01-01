@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Traliran
+
 // Shared in-app notification and dialog system.
 // Replaces native browser alert/confirm/prompt with styled in-app UI.
 // All user-facing strings and comments are kept in English.

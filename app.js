@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Traliran
+
 const PAID_ASSISTANTS_CONFIG = [
     {
         name: "Markdown assistant - $5",

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Traliran
+
 // Self-contained ZIP export/import for the IDE workspace.
 // No external libraries: the ZIP container is written and parsed by hand
 // (STORE method only) and file data is read straight from the IndexedDB

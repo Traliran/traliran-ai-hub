@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Traliran
+
 // Shared content helpers for Traliran AI Hub (Hub, IDE and Playground).
 // All comments and identifiers are in English.
 

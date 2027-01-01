@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Traliran
+
 // Shared chat attachment mechanics for the Hub and the RAG Playground.
 // Handles multi-file reading, composer/message attachment cards and the
 // dimmed full-screen preview. All comments and UI strings are in English.

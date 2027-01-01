@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Traliran
+
 // Lightweight full-screen chat search shared by Hub, IDE and RAG Playground.
 // It does not build or keep an index: every query reads the session list from
 // IndexedDB and compares the user's words against the stored text.

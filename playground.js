@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Traliran
+
 // Traliran AI RAG Playground - JS Logic
 // All comments and user-facing strings are in English.
 let knowledgeBase = [];

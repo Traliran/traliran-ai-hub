@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Traliran
+
 // Git-compatible object builder (real git on-disk format, KISS subset).
 // Generates .git/ content (blobs, trees, commits, refs) so exported ZIPs
 // are valid git repositories readable by the C git CLI.

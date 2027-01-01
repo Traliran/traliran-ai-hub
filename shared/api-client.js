@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Traliran
+
 // Unified AI API client shared by Hub, IDE and Playground.
 // Supports OpenAI-compatible chat/completions and the Anthropic messages API,
 // for both single (non-streaming) and streaming responses.

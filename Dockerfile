@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Traliran
+
 FROM nginx:alpine
 COPY . /usr/share/nginx/html
 RUN chown -R nginx:nginx /usr/share/nginx/html && \

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Traliran
+
 // Multi-repository store for the IDE workspace (KISS layer over STORAGE).
 // Each repository keeps its own files, snapshot commits, branch and git SHAs.
 // The pre-existing single-workspace keys (ide_vfs_files / ide_vfs_commits)
